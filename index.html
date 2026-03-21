@@ -1,0 +1,1093 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>資産ログ</title>
+<style>
+  :root {
+    --burgundy: #7a2030;
+    --burgundy-sub: #a84858;
+    --burgundy-light: #d4a0a8;
+    --bg: #f0e8e0;
+    --bg-card: #faf5f0;
+    --text: #1e1218;
+    --text-muted: #7a6068;
+    --border: #e0d0d4;
+    --positive: #2d7a4f;
+    --negative: #a83020;
+    --gold: #c4903c;
+  }
+
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+
+  body {
+    background: var(--bg);
+    color: var(--text);
+    font-family: 'Meiryo', 'メイリオ', 'Hiragino Kaku Gothic ProN', 'ヒラギノ角ゴ ProN W3', sans-serif;
+    font-weight: 400;
+    min-height: 100vh;
+    overflow-x: hidden;
+  }
+
+  /* Header */
+  .header {
+    background: var(--burgundy);
+    padding: 16px 20px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    position: sticky;
+    top: 0;
+    z-index: 100;
+    box-shadow: 0 2px 12px rgba(122,32,48,0.3);
+  }
+  .header-title {
+    font-family: 'Meiryo', 'メイリオ', 'Hiragino Kaku Gothic ProN', sans-serif;
+    font-size: 20px;
+    font-weight: 600;
+    color: var(--bg);
+    letter-spacing: 0.08em;
+  }
+  .header-title span {
+    font-size: 11px;
+    font-family: 'Meiryo', 'メイリオ', 'Hiragino Kaku Gothic ProN', sans-serif;
+    font-weight: 300;
+    opacity: 0.7;
+    margin-left: 8px;
+    vertical-align: middle;
+  }
+  .settings-btn {
+    background: rgba(255,255,255,0.15);
+    border: 1px solid rgba(255,255,255,0.25);
+    color: var(--bg);
+    width: 36px;
+    height: 36px;
+    border-radius: 50%;
+    cursor: pointer;
+    font-size: 16px;
+    display: flex;align-items:center;justify-content:center;
+    transition: background 0.2s;
+  }
+  .settings-btn:hover { background: rgba(255,255,255,0.25); }
+
+  /* Nav */
+  .nav {
+    background: var(--bg-card);
+    border-bottom: 1px solid var(--border);
+    display: flex;
+    padding: 0 4px;
+    overflow-x: auto;
+  }
+  .nav-btn {
+    flex: 1;
+    min-width: 70px;
+    padding: 12px 8px;
+    background: none;
+    border: none;
+    border-bottom: 2px solid transparent;
+    font-family: 'Meiryo', 'メイリオ', 'Hiragino Kaku Gothic ProN', sans-serif;
+    font-size: 12px;
+    font-weight: 400;
+    color: var(--text-muted);
+    cursor: pointer;
+    transition: all 0.2s;
+    white-space: nowrap;
+  }
+  .nav-btn.active {
+    color: var(--burgundy);
+    border-bottom-color: var(--burgundy);
+    font-weight: 500;
+  }
+
+  /* Pages */
+  .page { display: none; padding: 16px; max-width: 480px; margin: 0 auto; }
+  .page.active { display: block; }
+
+  /* Cards */
+  .card {
+    background: var(--bg-card);
+    border-radius: 12px;
+    border: 1px solid var(--border);
+    padding: 16px;
+    margin-bottom: 12px;
+  }
+  .card-title {
+    font-family: 'Meiryo', 'メイリオ', 'Hiragino Kaku Gothic ProN', sans-serif;
+    font-size: 12px;
+    font-weight: 500;
+    color: var(--text-muted);
+    text-transform: uppercase;
+    letter-spacing: 0.1em;
+    margin-bottom: 12px;
+  }
+
+  /* Month selector */
+  .month-selector {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    margin-bottom: 16px;
+  }
+  .month-nav {
+    background: var(--burgundy);
+    color: white;
+    border: none;
+    width: 32px;
+    height: 32px;
+    border-radius: 50%;
+    cursor: pointer;
+    font-size: 16px;
+    display: flex;align-items:center;justify-content:center;
+    transition: background 0.2s;
+  }
+  .month-nav:hover { background: var(--burgundy-sub); }
+  .month-label {
+    font-family: 'Meiryo', 'メイリオ', 'Hiragino Kaku Gothic ProN', sans-serif;
+    font-size: 18px;
+    font-weight: 600;
+    color: var(--burgundy);
+    flex: 1;
+    text-align: center;
+  }
+
+  /* Input rows */
+  .input-row {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 8px 0;
+    border-bottom: 1px solid var(--border);
+  }
+  .input-row:last-of-type { border-bottom: none; }
+  .input-label {
+    flex: 1;
+    font-size: 13px;
+    color: var(--text);
+    display: flex;
+    align-items: center;
+    gap: 6px;
+  }
+  .foreign-badge {
+    font-size: 9px;
+    background: var(--gold);
+    color: white;
+    padding: 1px 5px;
+    border-radius: 3px;
+    font-weight: 500;
+  }
+  .input-amount {
+    width: 130px;
+    padding: 6px 10px;
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    font-family: 'Meiryo', 'メイリオ', 'Hiragino Kaku Gothic ProN', sans-serif;
+    font-size: 13px;
+    text-align: right;
+    background: white;
+    color: var(--text);
+    transition: border 0.2s;
+  }
+  .input-amount:focus {
+    outline: none;
+    border-color: var(--burgundy-light);
+  }
+  .rate-row {
+    background: rgba(196,144,60,0.08);
+    border: 1px solid rgba(196,144,60,0.2);
+    border-radius: 8px;
+    padding: 10px 12px;
+    margin: 8px 0;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    font-size: 12px;
+    color: var(--text-muted);
+  }
+  .rate-input {
+    width: 80px;
+    padding: 4px 8px;
+    border: 1px solid rgba(196,144,60,0.3);
+    border-radius: 6px;
+    font-size: 12px;
+    text-align: right;
+    background: white;
+  }
+  .rate-input:focus { outline: none; border-color: var(--gold); }
+
+  /* Save button */
+  .save-btn {
+    width: 100%;
+    padding: 14px;
+    background: var(--burgundy);
+    color: white;
+    border: none;
+    border-radius: 10px;
+    font-family: 'Meiryo', 'メイリオ', 'Hiragino Kaku Gothic ProN', sans-serif;
+    font-size: 14px;
+    font-weight: 700;
+    cursor: pointer;
+    transition: background 0.2s;
+    margin-top: 4px;
+    letter-spacing: 0.05em;
+  }
+  .save-btn:hover { background: var(--burgundy-sub); }
+
+  /* Summary total */
+  .total-card {
+    background: var(--burgundy);
+    color: white;
+    border-radius: 16px;
+    padding: 20px;
+    margin-bottom: 16px;
+    position: relative;
+    overflow: hidden;
+  }
+  .total-card::before {
+    content: '';
+    position: absolute;
+    top: -30px;
+    right: -30px;
+    width: 120px;
+    height: 120px;
+    border-radius: 50%;
+    background: rgba(255,255,255,0.06);
+  }
+  .total-label {
+    font-size: 11px;
+    opacity: 0.7;
+    letter-spacing: 0.1em;
+    text-transform: uppercase;
+    font-family: 'Cormorant Garamond', serif;
+  }
+  .total-amount {
+    font-family: 'Meiryo', 'メイリオ', 'Hiragino Kaku Gothic ProN', sans-serif;
+    font-size: 32px;
+    font-weight: 700;
+    letter-spacing: 0.02em;
+    margin: 4px 0;
+  }
+  .total-diff {
+    font-size: 12px;
+    opacity: 0.85;
+  }
+  .total-diff.pos { color: #90f0b0; }
+  .total-diff.neg { color: #f0a0a8; }
+
+  /* Goal progress */
+  .goal-section {
+    margin-top: 12px;
+    padding-top: 12px;
+    border-top: 1px solid rgba(255,255,255,0.2);
+  }
+  .goal-labels {
+    display: flex;
+    justify-content: space-between;
+    font-size: 11px;
+    opacity: 0.8;
+    margin-bottom: 6px;
+  }
+  .progress-bar {
+    height: 6px;
+    background: rgba(255,255,255,0.2);
+    border-radius: 3px;
+    overflow: hidden;
+  }
+  .progress-fill {
+    height: 100%;
+    background: linear-gradient(90deg, var(--burgundy-light), white);
+    border-radius: 3px;
+    transition: width 0.6s ease;
+  }
+
+  /* Account list */
+  .account-row {
+    display: flex;
+    align-items: center;
+    padding: 10px 0;
+    border-bottom: 1px solid var(--border);
+    gap: 8px;
+  }
+  .account-row:last-child { border-bottom: none; }
+  .account-name {
+    flex: 1;
+    font-size: 13px;
+    color: var(--text);
+    display: flex;
+    align-items: center;
+    gap: 6px;
+  }
+  .account-amount {
+    font-family: 'Meiryo', 'メイリオ', 'Hiragino Kaku Gothic ProN', sans-serif;
+    font-size: 15px;
+    font-weight: 700;
+    text-align: right;
+    min-width: 100px;
+  }
+  .account-diff {
+    font-size: 11px;
+    min-width: 70px;
+    text-align: right;
+  }
+  .pos { color: var(--positive); }
+  .neg { color: var(--negative); }
+  .zero { color: var(--text-muted); }
+
+  /* Graph */
+  canvas { width: 100% !important; }
+
+  /* Settings */
+  .section-label {
+    font-size: 11px;
+    font-weight: 500;
+    color: var(--text-muted);
+    text-transform: uppercase;
+    letter-spacing: 0.1em;
+    margin: 16px 0 8px;
+  }
+  .account-item {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 10px 12px;
+    background: white;
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    margin-bottom: 6px;
+    cursor: grab;
+    transition: box-shadow 0.2s;
+  }
+  .account-item:active { cursor: grabbing; }
+  .account-item.dragging {
+    box-shadow: 0 4px 20px rgba(122,32,48,0.2);
+    opacity: 0.9;
+  }
+  .drag-handle { color: var(--text-muted); font-size: 14px; cursor: grab; }
+  .account-item-name {
+    flex: 1;
+    font-size: 13px;
+  }
+  .toggle-foreign {
+    font-size: 10px;
+    padding: 3px 8px;
+    border-radius: 4px;
+    border: 1px solid var(--gold);
+    background: none;
+    color: var(--gold);
+    cursor: pointer;
+    transition: all 0.2s;
+  }
+  .toggle-foreign.active {
+    background: var(--gold);
+    color: white;
+  }
+  .edit-btn, .del-btn {
+    background: none;
+    border: none;
+    cursor: pointer;
+    font-size: 14px;
+    padding: 2px 4px;
+    border-radius: 4px;
+    transition: background 0.2s;
+  }
+  .edit-btn:hover { background: rgba(122,32,48,0.1); }
+  .del-btn:hover { background: rgba(168,48,32,0.1); }
+  .add-account-row {
+    display: flex;
+    gap: 8px;
+    margin-top: 8px;
+  }
+  .add-input {
+    flex: 1;
+    padding: 8px 12px;
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    font-size: 13px;
+    font-family: 'Meiryo', 'メイリオ', 'Hiragino Kaku Gothic ProN', sans-serif;
+  }
+  .add-input:focus { outline: none; border-color: var(--burgundy-light); }
+  .add-btn {
+    padding: 8px 16px;
+    background: var(--burgundy);
+    color: white;
+    border: none;
+    border-radius: 8px;
+    font-size: 13px;
+    cursor: pointer;
+  }
+  .goal-input-row {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 8px 0;
+    border-bottom: 1px solid var(--border);
+  }
+  .goal-input-row:last-child { border-bottom: none; }
+  .goal-input-label { flex: 1; font-size: 13px; }
+  .goal-input {
+    width: 140px;
+    padding: 6px 10px;
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    font-size: 13px;
+    text-align: right;
+    font-family: 'Meiryo', 'メイリオ', 'Hiragino Kaku Gothic ProN', sans-serif;
+  }
+  .goal-input:focus { outline: none; border-color: var(--burgundy-light); }
+
+  /* CSV */
+  .csv-btn {
+    width: 100%;
+    padding: 11px;
+    background: none;
+    border: 1px solid var(--burgundy);
+    color: var(--burgundy);
+    border-radius: 8px;
+    font-size: 13px;
+    cursor: pointer;
+    transition: all 0.2s;
+    margin-top: 8px;
+  }
+  .csv-btn:hover { background: var(--burgundy); color: white; }
+
+  /* Toast */
+  .toast {
+    position: fixed;
+    bottom: 24px;
+    left: 50%;
+    transform: translateX(-50%) translateY(80px);
+    background: var(--burgundy);
+    color: white;
+    padding: 10px 20px;
+    border-radius: 20px;
+    font-size: 13px;
+    opacity: 0;
+    transition: all 0.3s;
+    z-index: 999;
+    white-space: nowrap;
+  }
+  .toast.show {
+    opacity: 1;
+    transform: translateX(-50%) translateY(0);
+  }
+
+  /* Modal */
+  .modal-overlay {
+    display: none;
+    position: fixed;
+    inset: 0;
+    background: rgba(30,18,24,0.5);
+    z-index: 200;
+    align-items: center;
+    justify-content: center;
+    padding: 20px;
+  }
+  .modal-overlay.open { display: flex; }
+  .modal {
+    background: var(--bg-card);
+    border-radius: 16px;
+    padding: 20px;
+    width: 100%;
+    max-width: 320px;
+  }
+  .modal h3 {
+    font-family: 'Meiryo', 'メイリオ', 'Hiragino Kaku Gothic ProN', sans-serif;
+    font-size: 16px;
+    margin-bottom: 12px;
+    color: var(--burgundy);
+  }
+  .modal input {
+    width: 100%;
+    padding: 8px 12px;
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    font-size: 14px;
+    margin-bottom: 12px;
+    font-family: 'Meiryo', 'メイリオ', 'Hiragino Kaku Gothic ProN', sans-serif;
+  }
+  .modal input:focus { outline: none; border-color: var(--burgundy-light); }
+  .modal-btns { display: flex; gap: 8px; }
+  .modal-btns button {
+    flex: 1;
+    padding: 10px;
+    border-radius: 8px;
+    border: none;
+    font-size: 13px;
+    cursor: pointer;
+  }
+  .modal-cancel { background: var(--border); color: var(--text); }
+  .modal-ok { background: var(--burgundy); color: white; }
+
+  .empty-msg {
+    text-align: center;
+    color: var(--text-muted);
+    font-size: 13px;
+    padding: 24px;
+  }
+
+  .ratio-text { font-size: 10px; color: var(--text-muted); }
+</style>
+</head>
+<body>
+
+<div class="header">
+  <div class="header-title">資産ログ <span>Asset Tracker</span></div>
+  <button class="settings-btn" onclick="showPage('settings')">⚙</button>
+</div>
+
+<nav class="nav">
+  <button class="nav-btn active" onclick="showPage('input')">入力</button>
+  <button class="nav-btn" onclick="showPage('list')">一覧</button>
+  <button class="nav-btn" onclick="showPage('graph')">グラフ</button>
+  <button class="nav-btn" onclick="showPage('settings')">設定</button>
+</nav>
+
+<!-- 入力ページ -->
+<div class="page active" id="page-input">
+  <div class="month-selector">
+    <button class="month-nav" onclick="changeInputMonth(-1)">‹</button>
+    <div class="month-label" id="input-month-label"></div>
+    <button class="month-nav" onclick="changeInputMonth(1)">›</button>
+  </div>
+
+  <div class="card" id="foreign-rate-card" style="display:none">
+    <div class="card-title">為替レート</div>
+    <div class="rate-row">
+      <span>💱 USD/JPY</span>
+      <input class="rate-input" type="number" id="rate-usd" placeholder="148.5" step="0.1">
+      <span>円</span>
+    </div>
+  </div>
+
+  <div class="card">
+    <div class="card-title">残高入力</div>
+    <div id="input-rows"></div>
+  </div>
+
+  <button class="save-btn" onclick="saveData()">💾 保存する</button>
+</div>
+
+<!-- 一覧ページ -->
+<div class="page" id="page-list">
+  <div class="month-selector">
+    <button class="month-nav" onclick="changeListMonth(-1)">‹</button>
+    <div class="month-label" id="list-month-label"></div>
+    <button class="month-nav" onclick="changeListMonth(1)">›</button>
+  </div>
+
+  <div class="total-card">
+    <div class="total-label">Total Assets</div>
+    <div class="total-amount" id="list-total">—</div>
+    <div class="total-diff" id="list-diff"></div>
+    <div class="goal-section" id="goal-section" style="display:none">
+      <div class="goal-labels">
+        <span id="goal-label-left"></span>
+        <span id="goal-label-right"></span>
+      </div>
+      <div class="progress-bar">
+        <div class="progress-fill" id="goal-progress" style="width:0%"></div>
+      </div>
+    </div>
+  </div>
+
+  <div class="card">
+    <div class="card-title">口座別残高</div>
+    <div id="list-rows"></div>
+  </div>
+</div>
+
+<!-- グラフページ -->
+<div class="page" id="page-graph">
+  <div class="card">
+    <div class="card-title">合計資産推移</div>
+    <canvas id="chart-total" height="220"></canvas>
+  </div>
+  <div class="card">
+    <div class="card-title">口座別推移</div>
+    <canvas id="chart-accounts" height="240"></canvas>
+  </div>
+</div>
+
+<!-- 設定ページ -->
+<div class="page" id="page-settings">
+  <div class="section-label">目標設定</div>
+  <div class="card">
+    <div class="goal-input-row">
+      <span class="goal-input-label">📅 月間目標</span>
+      <input class="goal-input" type="number" id="goal-monthly" placeholder="3,500,000">
+    </div>
+    <div class="goal-input-row" style="flex-wrap:wrap;gap:8px">
+      <span class="goal-input-label">🎯 年度目標</span>
+      <div style="display:flex;gap:6px;align-items:center">
+        <select class="goal-input" id="goal-fy" style="width:95px;padding:6px 8px"></select>
+        <span style="font-size:12px;color:var(--text-muted)">年度</span>
+        <input class="goal-input" type="number" id="goal-yearly" placeholder="5,000,000" style="width:130px">
+      </div>
+    </div>
+    <button class="save-btn" style="margin-top:12px" onclick="saveGoals()">目標を保存</button>
+  </div>
+
+  <div class="section-label">口座管理</div>
+  <div class="card" style="padding:12px">
+    <div id="account-list"></div>
+    <div class="add-account-row">
+      <input class="add-input" type="text" id="new-account-name" placeholder="口座名を入力">
+      <button class="add-btn" onclick="addAccount()">追加</button>
+    </div>
+  </div>
+
+  <div class="section-label">データ</div>
+  <div class="card">
+    <button class="csv-btn" onclick="exportCSV()">📥 CSVエクスポート</button>
+  </div>
+</div>
+
+<div class="toast" id="toast"></div>
+
+<!-- Edit modal -->
+<div class="modal-overlay" id="edit-modal">
+  <div class="modal">
+    <h3>口座名を編集</h3>
+    <input type="text" id="edit-modal-input" placeholder="口座名">
+    <div class="modal-btns">
+      <button class="modal-cancel" onclick="closeModal()">キャンセル</button>
+      <button class="modal-ok" onclick="confirmEdit()">保存</button>
+    </div>
+  </div>
+</div>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.min.js"></script>
+<script>
+// ── State ──────────────────────────────────────────────
+let state = {
+  accounts: [
+    { id: 'a1', name: '女神の財布', foreign: false },
+    { id: 'a2', name: '現金', foreign: false },
+    { id: 'a3', name: 'UFJ', foreign: false },
+    { id: 'a4', name: '$資産', foreign: true },
+    { id: 'a5', name: 'coincheck', foreign: false },
+    { id: 'a6', name: '住信SBI', foreign: false },
+    { id: 'a7', name: 'SBI証券', foreign: false },
+    { id: 'a8', name: 'りそな', foreign: false },
+    { id: 'a9', name: '500円貯金', foreign: false },
+  ],
+  records: {},   // { "2025-03": { a1: 180000, a2: ..., _rate: 148 } }
+  goals: { monthly: 0, yearly: 0, fyYear: new Date().getMonth() >= 3 ? new Date().getFullYear() : new Date().getFullYear() - 1 },
+};
+
+let inputMonth = { y: new Date().getFullYear(), m: new Date().getMonth() + 1 };
+let listMonth  = { y: new Date().getFullYear(), m: new Date().getMonth() + 1 };
+let editingId = null;
+
+// ── LocalStorage ───────────────────────────────────────
+function save() { localStorage.setItem('asset-tracker', JSON.stringify(state)); }
+function load() {
+  const d = localStorage.getItem('asset-tracker');
+  if (d) {
+    const parsed = JSON.parse(d);
+    state = { ...state, ...parsed };
+  }
+}
+
+// ── Helpers ────────────────────────────────────────────
+function monthKey(y, m) { return `${y}-${String(m).padStart(2,'0')}`; }
+function fmtYen(n) {
+  if (n == null || isNaN(n)) return '—';
+  return '¥' + Math.round(n).toLocaleString();
+}
+function fmtDiff(n) {
+  if (n == null || isNaN(n) || n === 0) return '';
+  const sign = n > 0 ? '+' : '';
+  return sign + Math.round(n).toLocaleString();
+}
+function prevMonth(y, m) { return m === 1 ? { y: y-1, m: 12 } : { y, m: m-1 }; }
+function nextMonth(y, m) { return m === 12 ? { y: y+1, m: 1 } : { y, m: m+1 }; }
+function toJpy(val, isForeign, rate) {
+  if (!val) return 0;
+  if (isForeign && rate) return val * rate;
+  return val;
+}
+function hasForeign() { return state.accounts.some(a => a.foreign); }
+function getTotal(key) {
+  const rec = state.records[key];
+  if (!rec) return null;
+  const rate = rec._rate || 1;
+  return state.accounts.reduce((sum, a) => {
+    const v = rec[a.id] || 0;
+    return sum + toJpy(v, a.foreign, rate);
+  }, 0);
+}
+
+// ── Page nav ───────────────────────────────────────────
+function showPage(name) {
+  document.querySelectorAll('.page').forEach(p => p.classList.remove('active'));
+  document.querySelectorAll('.nav-btn').forEach(b => b.classList.remove('active'));
+  document.getElementById('page-' + name).classList.add('active');
+  const idx = ['input','list','graph','settings'].indexOf(name);
+  document.querySelectorAll('.nav-btn')[idx]?.classList.add('active');
+  if (name === 'input') renderInput();
+  if (name === 'list') renderList();
+  if (name === 'graph') renderGraphs();
+  if (name === 'settings') renderSettings();
+}
+
+// ── Input page ─────────────────────────────────────────
+function renderInput() {
+  const key = monthKey(inputMonth.y, inputMonth.m);
+  const rec = state.records[key] || {};
+  document.getElementById('input-month-label').textContent =
+    `${inputMonth.y}年 ${inputMonth.m}月`;
+
+  // Foreign rate
+  const fc = document.getElementById('foreign-rate-card');
+  fc.style.display = hasForeign() ? 'block' : 'none';
+  document.getElementById('rate-usd').value = rec._rate || '';
+
+  const container = document.getElementById('input-rows');
+  container.innerHTML = '';
+  state.accounts.forEach(a => {
+    const row = document.createElement('div');
+    row.className = 'input-row';
+    row.innerHTML = `
+      <div class="input-label">
+        ${a.name}
+        ${a.foreign ? '<span class="foreign-badge">外貨</span>' : ''}
+      </div>
+      <input class="input-amount" type="number" data-id="${a.id}"
+        value="${rec[a.id] || ''}" placeholder="0">
+    `;
+    container.appendChild(row);
+  });
+}
+
+function changeInputMonth(d) {
+  const r = d < 0 ? prevMonth(inputMonth.y, inputMonth.m) : nextMonth(inputMonth.y, inputMonth.m);
+  inputMonth = r;
+  renderInput();
+}
+
+function saveData() {
+  const key = monthKey(inputMonth.y, inputMonth.m);
+  const rec = {};
+  document.querySelectorAll('#input-rows .input-amount').forEach(inp => {
+    const v = parseFloat(inp.value);
+    if (!isNaN(v) && v !== 0) rec[inp.dataset.id] = v;
+  });
+  const rate = parseFloat(document.getElementById('rate-usd').value);
+  if (!isNaN(rate) && rate > 0) rec._rate = rate;
+  state.records[key] = rec;
+  save();
+  toast('保存しました ✓');
+}
+
+// ── List page ──────────────────────────────────────────
+function renderList() {
+  const key = monthKey(listMonth.y, listMonth.m);
+  const prev = prevMonth(listMonth.y, listMonth.m);
+  const prevKey = monthKey(prev.y, prev.m);
+  const rec = state.records[key] || {};
+  const prevRec = state.records[prevKey] || {};
+  const rate = rec._rate || 1;
+  const prevRate = prevRec._rate || 1;
+
+  document.getElementById('list-month-label').textContent =
+    `${listMonth.y}年 ${listMonth.m}月`;
+
+  const total = getTotal(key);
+  const prevTotal = getTotal(prevKey);
+  document.getElementById('list-total').textContent = total != null ? fmtYen(total) : '—';
+
+  const diffEl = document.getElementById('list-diff');
+  if (total != null && prevTotal != null) {
+    const d = total - prevTotal;
+    const cls = d > 0 ? 'pos' : d < 0 ? 'neg' : '';
+    diffEl.className = 'total-diff ' + cls;
+    diffEl.textContent = `前月比 ${fmtDiff(d)} 円`;
+  } else { diffEl.textContent = ''; }
+
+  // Goal
+  const goalSec = document.getElementById('goal-section');
+  const monthly = state.goals.monthly;
+  if (monthly > 0 && total != null) {
+    goalSec.style.display = 'block';
+    const pct = Math.min(100, (total / monthly) * 100);
+    document.getElementById('goal-progress').style.width = pct + '%';
+    document.getElementById('goal-label-left').textContent = `月目標 ${fmtYen(monthly)}`;
+    document.getElementById('goal-label-right').textContent = Math.round(pct) + '%';
+  } else { goalSec.style.display = 'none'; }
+
+  // Rows
+  const container = document.getElementById('list-rows');
+  container.innerHTML = '';
+  if (!state.records[key]) {
+    container.innerHTML = '<div class="empty-msg">データがありません</div>';
+    return;
+  }
+  state.accounts.forEach(a => {
+    const v = rec[a.id];
+    const pv = prevRec[a.id];
+    const jpy = v != null ? toJpy(v, a.foreign, rate) : null;
+    const pjpy = pv != null ? toJpy(pv, a.foreign, prevRate) : null;
+    const diff = jpy != null && pjpy != null ? jpy - pjpy : null;
+    const ratio = pjpy ? ((jpy / pjpy) * 100).toFixed(1) : null;
+    const cls = diff > 0 ? 'pos' : diff < 0 ? 'neg' : 'zero';
+
+    const row = document.createElement('div');
+    row.className = 'account-row';
+    row.innerHTML = `
+      <div class="account-name">
+        ${a.name}
+        ${a.foreign ? '<span class="foreign-badge">外貨</span>' : ''}
+      </div>
+      <div>
+        <div class="account-amount">${jpy != null ? fmtYen(jpy) : '—'}</div>
+        <div class="ratio-text">${ratio ? ratio + '%' : ''}</div>
+      </div>
+      <div class="account-diff ${cls}">${diff != null ? fmtDiff(diff) : ''}</div>
+    `;
+    container.appendChild(row);
+  });
+}
+
+function changeListMonth(d) {
+  const r = d < 0 ? prevMonth(listMonth.y, listMonth.m) : nextMonth(listMonth.y, listMonth.m);
+  listMonth = r;
+  renderList();
+}
+
+// ── Graph page ─────────────────────────────────────────
+let chartTotal = null, chartAccounts = null;
+
+function renderGraphs() {
+  const keys = Object.keys(state.records).sort();
+  if (keys.length === 0) return;
+
+  const labels = keys.map(k => k.replace('-', '/'));
+  const totals = keys.map(k => getTotal(k) || 0);
+
+  // Total chart
+  if (chartTotal) chartTotal.destroy();
+  const ctx1 = document.getElementById('chart-total').getContext('2d');
+  const yearlyGoal = state.goals.yearly;
+  const datasets1 = [{
+    label: '合計資産',
+    data: totals,
+    borderColor: '#7a2030',
+    backgroundColor: 'rgba(122,32,48,0.08)',
+    fill: true,
+    tension: 0.3,
+    pointBackgroundColor: '#7a2030',
+    pointRadius: 4,
+  }];
+  if (yearlyGoal > 0) {
+    const fyYear = state.goals.fyYear || new Date().getFullYear();
+    datasets1.push({
+      label: fyYear + '年度目標',
+      data: keys.map(k => {
+        const [ky, km] = k.split('-').map(Number);
+        const inFY = (km >= 4 && ky === fyYear) || (km <= 3 && ky === fyYear + 1);
+        return inFY ? yearlyGoal : null;
+      }),
+      borderColor: '#c4903c',
+      borderDash: [6, 4],
+      borderWidth: 1.5,
+      pointRadius: 0,
+      fill: false,
+    });
+  }
+  chartTotal = new Chart(ctx1, {
+    type: 'line',
+    data: { labels, datasets: datasets1 },
+    options: {
+      responsive: true,
+      plugins: { legend: { display: yearlyGoal > 0 } },
+      scales: {
+        y: { ticks: { callback: v => '¥' + (v/10000).toFixed(0) + '万' } }
+      }
+    }
+  });
+
+  // Account stacked
+  const colors = ['#7a2030','#a84858','#d4a0a8','#c4903c','#e0c070','#5a8060','#80a888','#6a5860','#b0a0a8'];
+  const datasets2 = state.accounts.map((a, i) => ({
+    label: a.name,
+    data: keys.map(k => {
+      const rec = state.records[k] || {};
+      const rate = rec._rate || 1;
+      return toJpy(rec[a.id] || 0, a.foreign, rate);
+    }),
+    backgroundColor: colors[i % colors.length],
+  }));
+
+  if (chartAccounts) chartAccounts.destroy();
+  const ctx2 = document.getElementById('chart-accounts').getContext('2d');
+  chartAccounts = new Chart(ctx2, {
+    type: 'bar',
+    data: { labels, datasets: datasets2 },
+    options: {
+      responsive: true,
+      plugins: { legend: { display: true, labels: { font: { size: 10 } } } },
+      scales: {
+        x: { stacked: true },
+        y: { stacked: true, ticks: { callback: v => '¥' + (v/10000).toFixed(0) + '万' } }
+      }
+    }
+  });
+}
+
+// ── Settings page ──────────────────────────────────────
+function renderSettings() {
+  // Goals
+  document.getElementById('goal-monthly').value = state.goals.monthly || '';
+  document.getElementById('goal-yearly').value  = state.goals.yearly  || '';
+  // Populate FY selector
+  const fySelect = document.getElementById('goal-fy');
+  fySelect.innerHTML = '';
+  const curYear = new Date().getFullYear();
+  for (let y = curYear - 3; y <= curYear + 2; y++) {
+    const opt = document.createElement('option');
+    opt.value = y;
+    opt.textContent = y + '年度';
+    if (y === (state.goals.fyYear || curYear)) opt.selected = true;
+    fySelect.appendChild(opt);
+  }
+
+  // Accounts
+  const container = document.getElementById('account-list');
+  container.innerHTML = '';
+  state.accounts.forEach(a => {
+    const item = document.createElement('div');
+    item.className = 'account-item';
+    item.draggable = true;
+    item.dataset.id = a.id;
+    item.innerHTML = `
+      <span class="drag-handle">⠿</span>
+      <span class="account-item-name">${a.name}</span>
+      <button class="toggle-foreign ${a.foreign ? 'active' : ''}" onclick="toggleForeign('${a.id}')">外貨</button>
+      <button class="edit-btn" onclick="openEdit('${a.id}')">✏️</button>
+      <button class="del-btn" onclick="deleteAccount('${a.id}')">🗑</button>
+    `;
+    container.appendChild(item);
+  });
+  initDrag();
+}
+
+function saveGoals() {
+  const m = parseFloat(document.getElementById('goal-monthly').value);
+  const y = parseFloat(document.getElementById('goal-yearly').value);
+  const fy = parseInt(document.getElementById('goal-fy').value);
+  state.goals.monthly = isNaN(m) ? 0 : m;
+  state.goals.yearly  = isNaN(y) ? 0 : y;
+  state.goals.fyYear  = isNaN(fy) ? state.goals.fyYear : fy;
+  save();
+  toast('目標を保存しました ✓');
+}
+
+function toggleForeign(id) {
+  const a = state.accounts.find(a => a.id === id);
+  if (a) { a.foreign = !a.foreign; save(); renderSettings(); }
+}
+
+function addAccount() {
+  const inp = document.getElementById('new-account-name');
+  const name = inp.value.trim();
+  if (!name) return;
+  const id = 'a' + Date.now();
+  state.accounts.push({ id, name, foreign: false });
+  inp.value = '';
+  save();
+  renderSettings();
+}
+
+function deleteAccount(id) {
+  if (!confirm('削除しますか？')) return;
+  state.accounts = state.accounts.filter(a => a.id !== id);
+  save();
+  renderSettings();
+}
+
+// Edit modal
+function openEdit(id) {
+  editingId = id;
+  const a = state.accounts.find(a => a.id === id);
+  document.getElementById('edit-modal-input').value = a.name;
+  document.getElementById('edit-modal').classList.add('open');
+}
+function closeModal() { document.getElementById('edit-modal').classList.remove('open'); }
+function confirmEdit() {
+  const name = document.getElementById('edit-modal-input').value.trim();
+  if (!name) return;
+  const a = state.accounts.find(a => a.id === editingId);
+  if (a) { a.name = name; save(); renderSettings(); }
+  closeModal();
+}
+
+// Drag & Drop
+let dragSrc = null;
+function initDrag() {
+  const items = document.querySelectorAll('.account-item');
+  items.forEach(item => {
+    item.addEventListener('dragstart', e => {
+      dragSrc = item;
+      item.classList.add('dragging');
+      e.dataTransfer.effectAllowed = 'move';
+    });
+    item.addEventListener('dragend', () => {
+      item.classList.remove('dragging');
+      dragSrc = null;
+    });
+    item.addEventListener('dragover', e => {
+      e.preventDefault();
+      e.dataTransfer.dropEffect = 'move';
+    });
+    item.addEventListener('drop', e => {
+      e.preventDefault();
+      if (dragSrc && dragSrc !== item) {
+        const ids = [...document.querySelectorAll('.account-item')].map(i => i.dataset.id);
+        const srcIdx = ids.indexOf(dragSrc.dataset.id);
+        const dstIdx = ids.indexOf(item.dataset.id);
+        const a = state.accounts.splice(srcIdx, 1)[0];
+        state.accounts.splice(dstIdx, 0, a);
+        save();
+        renderSettings();
+      }
+    });
+  });
+}
+
+// ── CSV ────────────────────────────────────────────────
+function exportCSV() {
+  const keys = Object.keys(state.records).sort();
+  if (keys.length === 0) { toast('データがありません'); return; }
+  const header = ['月', ...state.accounts.map(a => a.name), '合計'].join(',');
+  const rows = keys.map(k => {
+    const rec = state.records[k] || {};
+    const rate = rec._rate || 1;
+    const vals = state.accounts.map(a => toJpy(rec[a.id] || 0, a.foreign, rate));
+    const total = vals.reduce((s, v) => s + v, 0);
+    return [k, ...vals, total].join(',');
+  });
+  const csv = [header, ...rows].join('\n');
+  const blob = new Blob(['\uFEFF' + csv], { type: 'text/csv;charset=utf-8;' });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = '資産ログ.csv';
+  a.click();
+  URL.revokeObjectURL(url);
+}
+
+// ── Toast ──────────────────────────────────────────────
+function toast(msg) {
+  const el = document.getElementById('toast');
+  el.textContent = msg;
+  el.classList.add('show');
+  setTimeout(() => el.classList.remove('show'), 2200);
+}
+
+// ── Init ───────────────────────────────────────────────
+load();
+renderInput();
+</script>
+</body>
+</html>
