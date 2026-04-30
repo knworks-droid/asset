@@ -614,8 +614,8 @@
     <canvas id="chart-total" height="220"></canvas>
   </div>
   <div class="card">
-    <div class="card-title">口座別推移</div>
-    <canvas id="chart-accounts" height="240"></canvas>
+    <div class="card-title">月次増減額</div>
+    <canvas id="chart-diff" height="200"></canvas>
   </div>
 </div>
 
@@ -867,31 +867,36 @@ function changeListMonth(d) {
 }
 
 // ── Graph page ─────────────────────────────────────────
-let chartTotal = null, chartAccounts = null;
+let chartTotal = null, chartDiff = null;
 
 function renderGraphs() {
   const keys = Object.keys(state.records).sort();
-  if (keys.length === 0) return;
+  if (keys.length === 0) {
+    document.getElementById('chart-total').parentElement.innerHTML += '<div class="empty-msg">データがありません</div>';
+    return;
+  }
 
   const labels = keys.map(k => k.replace('-', '/'));
   const totals = keys.map(k => getTotal(k) || 0);
 
-  // Total chart
+  // ── 合計資産推移（折れ線）──
   if (chartTotal) chartTotal.destroy();
   const ctx1 = document.getElementById('chart-total').getContext('2d');
   const yearlyGoal = state.goals.yearly;
+  const fyYear = state.goals.fyYear || new Date().getFullYear();
   const datasets1 = [{
     label: '合計資産',
     data: totals,
     borderColor: '#7a2030',
-    backgroundColor: 'rgba(122,32,48,0.08)',
+    backgroundColor: 'rgba(122,32,48,0.07)',
     fill: true,
-    tension: 0.3,
+    tension: 0.35,
     pointBackgroundColor: '#7a2030',
-    pointRadius: 4,
+    pointBorderColor: '#fff',
+    pointBorderWidth: 2,
+    pointRadius: 5,
   }];
   if (yearlyGoal > 0) {
-    const fyYear = state.goals.fyYear || new Date().getFullYear();
     datasets1.push({
       label: fyYear + '年度目標',
       data: keys.map(k => {
@@ -901,7 +906,7 @@ function renderGraphs() {
       }),
       borderColor: '#c4903c',
       borderDash: [6, 4],
-      borderWidth: 1.5,
+      borderWidth: 2,
       pointRadius: 0,
       fill: false,
     });
@@ -911,36 +916,69 @@ function renderGraphs() {
     data: { labels, datasets: datasets1 },
     options: {
       responsive: true,
-      plugins: { legend: { display: yearlyGoal > 0 } },
+      interaction: { mode: 'index', intersect: false },
+      plugins: {
+        legend: {
+          display: yearlyGoal > 0,
+          labels: { font: { size: 11 }, boxWidth: 24 }
+        },
+        tooltip: {
+          callbacks: {
+            label: ctx => ' ' + ctx.dataset.label + ': ¥' + Math.round(ctx.parsed.y).toLocaleString()
+          }
+        }
+      },
       scales: {
-        y: { ticks: { callback: v => '¥' + (v/10000).toFixed(0) + '万' } }
+        y: {
+          ticks: { callback: v => '¥' + (v/10000).toFixed(0) + '万', font: { size: 11 } },
+          grid: { color: 'rgba(0,0,0,0.05)' }
+        },
+        x: { ticks: { font: { size: 11 } } }
       }
     }
   });
 
-  // Account stacked
-  const colors = ['#7a2030','#a84858','#d4a0a8','#c4903c','#e0c070','#5a8060','#80a888','#6a5860','#b0a0a8'];
-  const datasets2 = state.accounts.map((a, i) => ({
-    label: a.name,
-    data: keys.map(k => {
-      const rec = state.records[k] || {};
-      const rate = rec._rate || 1;
-      return toJpy(rec[a.id] || 0, a.foreign, rate);
-    }),
-    backgroundColor: colors[i % colors.length],
-  }));
+  // ── 月次増減額（棒グラフ）──
+  if (chartDiff) chartDiff.destroy();
+  const diffs = totals.map((v, i) => i === 0 ? null : v - totals[i-1]);
+  const diffColors = diffs.map(d => d === null ? 'transparent' : d >= 0 ? '#7a2030' : '#d4a0a8');
 
-  if (chartAccounts) chartAccounts.destroy();
-  const ctx2 = document.getElementById('chart-accounts').getContext('2d');
-  chartAccounts = new Chart(ctx2, {
+  const ctx2 = document.getElementById('chart-diff').getContext('2d');
+  chartDiff = new Chart(ctx2, {
     type: 'bar',
-    data: { labels, datasets: datasets2 },
+    data: {
+      labels,
+      datasets: [{
+        label: '前月比増減',
+        data: diffs,
+        backgroundColor: diffColors,
+        borderRadius: 4,
+        borderSkipped: false,
+      }]
+    },
     options: {
       responsive: true,
-      plugins: { legend: { display: true, labels: { font: { size: 10 } } } },
+      plugins: {
+        legend: { display: false },
+        tooltip: {
+          callbacks: {
+            label: ctx => {
+              const v = ctx.parsed.y;
+              if (v === null) return '';
+              return ' ' + (v >= 0 ? '+' : '') + Math.round(v).toLocaleString() + ' 円';
+            }
+          }
+        }
+      },
       scales: {
-        x: { stacked: true },
-        y: { stacked: true, ticks: { callback: v => '¥' + (v/10000).toFixed(0) + '万' } }
+        y: {
+          ticks: {
+            callback: v => (v >= 0 ? '+' : '') + (v/10000).toFixed(0) + '万',
+            font: { size: 11 }
+          },
+          grid: { color: 'rgba(0,0,0,0.05)' }
+        },
+        x: { ticks: { font: { size: 11 } } }
       }
     }
   });
