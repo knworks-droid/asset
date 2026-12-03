@@ -570,7 +570,6 @@
     color: white;
     font-weight: 700;
   }
-  .sub-title { font-size: 11px; color: var(--text-muted); margin: 10px 0 4px; }
   .sub-note { font-size: 11px; color: var(--text-muted); margin-top: 8px; }
 </style>
 </head>
@@ -665,10 +664,7 @@
     <div class="card">
       <div class="card-title">口座別</div>
       <div class="chip-row" id="account-chips"></div>
-      <div class="sub-title">残高推移</div>
-      <canvas id="chart-acc-balance" height="160"></canvas>
-      <div class="sub-title">月ごとの増減</div>
-      <canvas id="chart-acc-diff" height="160"></canvas>
+      <canvas id="chart-acc-balance" height="220"></canvas>
       <div class="sub-note" id="acc-note"></div>
     </div>
   </div>
@@ -922,7 +918,7 @@ function changeListMonth(d) {
 }
 
 // ── Graph page ─────────────────────────────────────────
-let chartTotal = null, chartAccBal = null, chartAccDiff = null;
+let chartTotal = null, chartAccBal = null;
 let graphKeys = [], graphIdx = -1, graphAccId = null;
 
 // 軸の数値表記：10万円以上は「万」、それ未満は円のカンマ区切り
@@ -1057,20 +1053,17 @@ function renderAccountChips() {
 function renderAccountCharts() {
   const a = state.accounts.find(x => x.id === graphAccId);
   if (chartAccBal) { chartAccBal.destroy(); chartAccBal = null; }
-  if (chartAccDiff) { chartAccDiff.destroy(); chartAccDiff = null; }
   document.getElementById('acc-note').textContent = a && a.foreign ? '※ 円換算（各月のレート）' : '';
   if (!a) return;
 
   const labels = graphKeys.map(k => k.replace('-', '/'));
   const bal = graphKeys.map(k => acctJpy(k, a));
-  const diffs = graphKeys.map(k => {
-    const [y, m] = k.split('-').map(Number);
-    const p = prevMonth(y, m);
-    const prev = acctJpy(monthKey(p.y, p.m), a);
-    const cur = acctJpy(k, a);
-    return (cur == null || prev == null) ? null : cur - prev;
-  });
-  const fitY = (scale) => { scale.width = 62; };  // 2枚のグラフの横軸を揃える
+  // 基準との差：「+12,000円 (110.0%)」／基準データなしは「—」
+  const cmp = (cur, base) => {
+    if (base == null) return '—';
+    const ratio = base ? ' (' + (cur / base * 100).toFixed(1) + '%)' : '';
+    return signedYen(cur - base) + ratio;
+  };
 
   chartAccBal = new Chart(document.getElementById('chart-acc-balance').getContext('2d'), {
     type: 'line',
@@ -1086,58 +1079,41 @@ function renderAccountCharts() {
         pointBackgroundColor: '#7a2030',
         pointBorderColor: '#fff',
         pointBorderWidth: 2,
-        pointRadius: 4,
+        pointRadius: 5,
+        pointHoverRadius: 8,
+        pointHitRadius: 24,
       }]
     },
     options: {
       responsive: true,
-      plugins: {
-        legend: { display: false },
-        tooltip: { callbacks: { label: c => ' ¥' + Math.round(c.parsed.y).toLocaleString() } }
-      },
-      scales: {
-        y: {
-          afterFit: fitY,
-          ticks: { callback: function (v) { return axisNum(v, this.max, true); }, font: { size: 11 } },
-          grid: { color: 'rgba(0,0,0,0.05)' }
-        },
-        x: { ticks: { font: { size: 11 } } }
-      }
-    }
-  });
-
-  chartAccDiff = new Chart(document.getElementById('chart-acc-diff').getContext('2d'), {
-    type: 'bar',
-    data: {
-      labels,
-      datasets: [{
-        label: a.name + ' 増減',
-        data: diffs,
-        backgroundColor: diffs.map(d => d == null ? 'transparent' : d >= 0 ? '#7a2030' : '#d4a0a8'),
-        borderRadius: 4,
-        borderSkipped: false,
-      }]
-    },
-    options: {
-      responsive: true,
+      interaction: { mode: 'nearest', axis: 'x', intersect: false },
       plugins: {
         legend: { display: false },
         tooltip: {
+          displayColors: false,
+          padding: 10,
           callbacks: {
-            label: c => c.parsed.y == null ? '' : ' ' + signedYen(c.parsed.y)
+            title: items => {
+              const [y, m] = graphKeys[items[0].dataIndex].split('-').map(Number);
+              return y + '年' + m + '月';
+            },
+            label: c => {
+              const [y, m] = graphKeys[c.dataIndex].split('-').map(Number);
+              const p = prevMonth(y, m);
+              const fy = m >= 4 ? y : y - 1;
+              const cur = c.parsed.y;
+              return [
+                '残高 ¥' + Math.round(cur).toLocaleString(),
+                '前月比 ' + cmp(cur, acctJpy(monthKey(p.y, p.m), a)),
+                fy + '年度（3月末比） ' + cmp(cur, acctJpy(monthKey(fy, 3), a)),
+              ];
+            }
           }
         }
       },
       scales: {
         y: {
-          afterFit: fitY,
-          ticks: {
-            callback: function (v) {
-              const mx = Math.max(Math.abs(this.max), Math.abs(this.min));
-              return (v > 0 ? '+' : '') + axisNum(v, mx, false);
-            },
-            font: { size: 11 }
-          },
+          ticks: { callback: function (v) { return axisNum(v, this.max, true); }, font: { size: 11 } },
           grid: { color: 'rgba(0,0,0,0.05)' }
         },
         x: { ticks: { font: { size: 11 } } }
