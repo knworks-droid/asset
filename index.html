@@ -526,6 +526,52 @@
   }
 
   .ratio-text { font-size: 10px; color: var(--text-muted); }
+
+  /* Graph: point detail / account chips */
+  .point-detail {
+    margin-top: 12px;
+    padding-top: 12px;
+    border-top: 1px solid var(--border);
+  }
+  .pd-head {
+    display: flex;
+    justify-content: space-between;
+    align-items: baseline;
+    margin-bottom: 6px;
+  }
+  .pd-month { font-size: 13px; color: var(--text-muted); }
+  .pd-total { font-size: 20px; font-weight: 700; color: var(--burgundy); }
+  .pd-row {
+    display: flex;
+    justify-content: space-between;
+    align-items: baseline;
+    padding: 6px 0;
+    font-size: 13px;
+  }
+  .pd-label { font-size: 12px; color: var(--text-muted); }
+  .pd-val { font-weight: 700; text-align: right; }
+  .pd-sub { font-size: 11px; font-weight: 400; color: var(--text-muted); margin-left: 6px; }
+
+  .chip-row { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 12px; }
+  .chip {
+    padding: 6px 12px;
+    border-radius: 16px;
+    border: 1px solid var(--border);
+    background: white;
+    color: var(--text);
+    font-family: 'Meiryo', 'メイリオ', 'Hiragino Kaku Gothic ProN', sans-serif;
+    font-size: 12px;
+    cursor: pointer;
+    transition: all 0.15s;
+  }
+  .chip.active {
+    background: var(--burgundy);
+    border-color: var(--burgundy);
+    color: white;
+    font-weight: 700;
+  }
+  .sub-title { font-size: 11px; color: var(--text-muted); margin: 10px 0 4px; }
+  .sub-note { font-size: 11px; color: var(--text-muted); margin-top: 8px; }
 </style>
 </head>
 <body>
@@ -609,13 +655,22 @@
 
 <!-- グラフページ -->
 <div class="page" id="page-graph">
-  <div class="card">
-    <div class="card-title">合計資産推移</div>
-    <canvas id="chart-total" height="220"></canvas>
-  </div>
-  <div class="card">
-    <div class="card-title">月次増減額</div>
-    <canvas id="chart-diff" height="200"></canvas>
+  <div class="empty-msg" id="graph-empty" style="display:none">データがありません。まず「入力」から残高を保存してください。</div>
+  <div id="graph-wrap">
+    <div class="card">
+      <div class="card-title">合計資産推移</div>
+      <canvas id="chart-total" height="220"></canvas>
+      <div class="point-detail" id="point-detail"></div>
+    </div>
+    <div class="card">
+      <div class="card-title">口座別</div>
+      <div class="chip-row" id="account-chips"></div>
+      <div class="sub-title">残高推移</div>
+      <canvas id="chart-acc-balance" height="160"></canvas>
+      <div class="sub-title">月ごとの増減</div>
+      <canvas id="chart-acc-diff" height="160"></canvas>
+      <div class="sub-note" id="acc-note"></div>
+    </div>
   </div>
 </div>
 
@@ -867,70 +922,183 @@ function changeListMonth(d) {
 }
 
 // ── Graph page ─────────────────────────────────────────
-let chartTotal = null, chartDiff = null;
+let chartTotal = null, chartAccBal = null, chartAccDiff = null;
+let graphKeys = [], graphIdx = -1, graphAccId = null;
+
+// 軸の数値表記：10万円以上は「万」、それ未満は円のカンマ区切り
+function axisNum(v, max, withYen) {
+  const s = max >= 100000
+    ? (Math.round(v / 1000) / 10).toLocaleString() + '万'
+    : Math.round(v).toLocaleString();
+  return (withYen ? '¥' : '') + s;
+}
+function signedYen(n) {
+  const r = Math.round(n);
+  return (r > 0 ? '+' : r < 0 ? '−' : '±') + Math.abs(r).toLocaleString() + '円';
+}
+function signCls(n) { return n > 0 ? 'pos' : n < 0 ? 'neg' : 'zero'; }
+function acctJpy(key, a) {
+  const rec = state.records[key];
+  if (!rec) return null;
+  return toJpy(rec[a.id] || 0, a.foreign, rec._rate || 1);
+}
 
 function renderGraphs() {
-  const keys = Object.keys(state.records).sort();
-  if (keys.length === 0) {
-    document.getElementById('chart-total').parentElement.innerHTML += '<div class="empty-msg">データがありません</div>';
-    return;
+  graphKeys = Object.keys(state.records).sort();
+  const has = graphKeys.length > 0;
+  document.getElementById('graph-empty').style.display = has ? 'none' : 'block';
+  document.getElementById('graph-wrap').style.display = has ? 'block' : 'none';
+  if (!has) return;
+
+  graphIdx = graphKeys.length - 1;  // 最新月を選択状態にする
+  if (!state.accounts.some(a => a.id === graphAccId)) {
+    graphAccId = state.accounts.length ? state.accounts[0].id : null;
   }
+  renderTotalChart();
+  renderPointDetail();
+  renderAccountChips();
+  renderAccountCharts();
+}
 
-  const labels = keys.map(k => k.replace('-', '/'));
-  const totals = keys.map(k => getTotal(k) || 0);
+// ── 合計資産推移（折れ線・点タップで詳細）──
+function renderTotalChart() {
+  const labels = graphKeys.map(k => k.replace('-', '/'));
+  const totals = graphKeys.map(k => getTotal(k) || 0);
+  const radii = () => totals.map((_, i) => i === graphIdx ? 8 : 5);
+  const fills = () => totals.map((_, i) => i === graphIdx ? '#c4903c' : '#7a2030');
 
-  // ── 合計資産推移（折れ線）──
   if (chartTotal) chartTotal.destroy();
-  const ctx1 = document.getElementById('chart-total').getContext('2d');
-  const yearlyGoal = state.goals.yearly;
-  const fyYear = state.goals.fyYear || new Date().getFullYear();
-  const datasets1 = [{
-    label: '合計資産',
-    data: totals,
-    borderColor: '#7a2030',
-    backgroundColor: 'rgba(122,32,48,0.07)',
-    fill: true,
-    tension: 0.35,
-    pointBackgroundColor: '#7a2030',
-    pointBorderColor: '#fff',
-    pointBorderWidth: 2,
-    pointRadius: 5,
-  }];
-  if (yearlyGoal > 0) {
-    datasets1.push({
-      label: fyYear + '年度目標',
-      data: keys.map(k => {
-        const [ky, km] = k.split('-').map(Number);
-        const inFY = (km >= 4 && ky === fyYear) || (km <= 3 && ky === fyYear + 1);
-        return inFY ? yearlyGoal : null;
-      }),
-      borderColor: '#c4903c',
-      borderDash: [6, 4],
-      borderWidth: 2,
-      pointRadius: 0,
-      fill: false,
-    });
-  }
-  chartTotal = new Chart(ctx1, {
+  chartTotal = new Chart(document.getElementById('chart-total').getContext('2d'), {
     type: 'line',
-    data: { labels, datasets: datasets1 },
+    data: {
+      labels,
+      datasets: [{
+        label: '合計資産',
+        data: totals,
+        borderColor: '#7a2030',
+        backgroundColor: 'rgba(122,32,48,0.07)',
+        fill: true,
+        cubicInterpolationMode: 'monotone',
+        pointBackgroundColor: fills(),
+        pointBorderColor: '#fff',
+        pointBorderWidth: 2,
+        pointRadius: radii(),
+        pointHitRadius: 24,
+      }]
+    },
     options: {
       responsive: true,
-      interaction: { mode: 'index', intersect: false },
-      plugins: {
-        legend: {
-          display: yearlyGoal > 0,
-          labels: { font: { size: 11 }, boxWidth: 24 }
+      onClick: (e, _els, chart) => {
+        const pts = chart.getElementsAtEventForMode(e, 'nearest', { axis: 'x', intersect: false }, true);
+        if (!pts.length) return;
+        graphIdx = pts[0].index;
+        const ds = chart.data.datasets[0];
+        ds.pointRadius = radii();
+        ds.pointBackgroundColor = fills();
+        chart.update('none');
+        renderPointDetail();
+      },
+      plugins: { legend: { display: false }, tooltip: { enabled: false } },
+      scales: {
+        y: {
+          ticks: { callback: function (v) { return axisNum(v, this.max, true); }, font: { size: 11 } },
+          grid: { color: 'rgba(0,0,0,0.05)' }
         },
-        tooltip: {
-          callbacks: {
-            label: ctx => ' ' + ctx.dataset.label + ': ¥' + Math.round(ctx.parsed.y).toLocaleString()
-          }
-        }
+        x: { ticks: { font: { size: 11 } } }
+      }
+    }
+  });
+}
+
+// タップした月の：合計 / 前月比 / 今年度（3月末比）
+function renderPointDetail() {
+  const key = graphKeys[graphIdx];
+  const [y, m] = key.split('-').map(Number);
+  const total = getTotal(key);
+  const p = prevMonth(y, m);
+  const prevTotal = getTotal(monthKey(p.y, p.m));
+  const fy = m >= 4 ? y : y - 1;               // 4月始まりの年度
+  const baseTotal = getTotal(monthKey(fy, 3)); // 年度の基準＝その年3月末
+
+  const diffHtml = (base) => {
+    if (base == null) return '<span class="zero">—</span>';
+    const d = total - base;
+    const ratio = base ? (total / base * 100).toFixed(1) + '%' : '';
+    return `<span class="${signCls(d)}">${signedYen(d)}</span><span class="pd-sub">${ratio}</span>`;
+  };
+
+  document.getElementById('point-detail').innerHTML = `
+    <div class="pd-head">
+      <span class="pd-month">${y}年${m}月</span>
+      <span class="pd-total">${fmtYen(total)}</span>
+    </div>
+    <div class="pd-row"><span class="pd-label">前月比</span><span class="pd-val">${diffHtml(prevTotal)}</span></div>
+    <div class="pd-row"><span class="pd-label">${fy}年度（3月末比）</span><span class="pd-val">${diffHtml(baseTotal)}</span></div>
+  `;
+}
+
+// ── 口座別（ボタンで切替）──
+function renderAccountChips() {
+  const wrap = document.getElementById('account-chips');
+  wrap.innerHTML = '';
+  state.accounts.forEach(a => {
+    const b = document.createElement('button');
+    b.className = 'chip' + (a.id === graphAccId ? ' active' : '');
+    b.textContent = a.name;
+    b.onclick = () => {
+      graphAccId = a.id;
+      renderAccountChips();
+      renderAccountCharts();
+    };
+    wrap.appendChild(b);
+  });
+}
+
+function renderAccountCharts() {
+  const a = state.accounts.find(x => x.id === graphAccId);
+  if (chartAccBal) { chartAccBal.destroy(); chartAccBal = null; }
+  if (chartAccDiff) { chartAccDiff.destroy(); chartAccDiff = null; }
+  document.getElementById('acc-note').textContent = a && a.foreign ? '※ 円換算（各月のレート）' : '';
+  if (!a) return;
+
+  const labels = graphKeys.map(k => k.replace('-', '/'));
+  const bal = graphKeys.map(k => acctJpy(k, a));
+  const diffs = graphKeys.map(k => {
+    const [y, m] = k.split('-').map(Number);
+    const p = prevMonth(y, m);
+    const prev = acctJpy(monthKey(p.y, p.m), a);
+    const cur = acctJpy(k, a);
+    return (cur == null || prev == null) ? null : cur - prev;
+  });
+  const fitY = (scale) => { scale.width = 62; };  // 2枚のグラフの横軸を揃える
+
+  chartAccBal = new Chart(document.getElementById('chart-acc-balance').getContext('2d'), {
+    type: 'line',
+    data: {
+      labels,
+      datasets: [{
+        label: a.name + ' 残高',
+        data: bal,
+        borderColor: '#7a2030',
+        backgroundColor: 'rgba(122,32,48,0.07)',
+        fill: true,
+        cubicInterpolationMode: 'monotone',
+        pointBackgroundColor: '#7a2030',
+        pointBorderColor: '#fff',
+        pointBorderWidth: 2,
+        pointRadius: 4,
+      }]
+    },
+    options: {
+      responsive: true,
+      plugins: {
+        legend: { display: false },
+        tooltip: { callbacks: { label: c => ' ¥' + Math.round(c.parsed.y).toLocaleString() } }
       },
       scales: {
         y: {
-          ticks: { callback: v => '¥' + (v/10000).toFixed(0) + '万', font: { size: 11 } },
+          afterFit: fitY,
+          ticks: { callback: function (v) { return axisNum(v, this.max, true); }, font: { size: 11 } },
           grid: { color: 'rgba(0,0,0,0.05)' }
         },
         x: { ticks: { font: { size: 11 } } }
@@ -938,20 +1106,14 @@ function renderGraphs() {
     }
   });
 
-  // ── 月次増減額（棒グラフ）──
-  if (chartDiff) chartDiff.destroy();
-  const diffs = totals.map((v, i) => i === 0 ? null : v - totals[i-1]);
-  const diffColors = diffs.map(d => d === null ? 'transparent' : d >= 0 ? '#7a2030' : '#d4a0a8');
-
-  const ctx2 = document.getElementById('chart-diff').getContext('2d');
-  chartDiff = new Chart(ctx2, {
+  chartAccDiff = new Chart(document.getElementById('chart-acc-diff').getContext('2d'), {
     type: 'bar',
     data: {
       labels,
       datasets: [{
-        label: '前月比増減',
+        label: a.name + ' 増減',
         data: diffs,
-        backgroundColor: diffColors,
+        backgroundColor: diffs.map(d => d == null ? 'transparent' : d >= 0 ? '#7a2030' : '#d4a0a8'),
         borderRadius: 4,
         borderSkipped: false,
       }]
@@ -962,18 +1124,18 @@ function renderGraphs() {
         legend: { display: false },
         tooltip: {
           callbacks: {
-            label: ctx => {
-              const v = ctx.parsed.y;
-              if (v === null) return '';
-              return ' ' + (v >= 0 ? '+' : '') + Math.round(v).toLocaleString() + ' 円';
-            }
+            label: c => c.parsed.y == null ? '' : ' ' + signedYen(c.parsed.y)
           }
         }
       },
       scales: {
         y: {
+          afterFit: fitY,
           ticks: {
-            callback: v => (v >= 0 ? '+' : '') + (v/10000).toFixed(0) + '万',
+            callback: function (v) {
+              const mx = Math.max(Math.abs(this.max), Math.abs(this.min));
+              return (v > 0 ? '+' : '') + axisNum(v, mx, false);
+            },
             font: { size: 11 }
           },
           grid: { color: 'rgba(0,0,0,0.05)' }
