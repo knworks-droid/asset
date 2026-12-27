@@ -233,6 +233,13 @@
   }
   .save-btn:hover { background: var(--burgundy-sub); }
 
+  /* Sheet sync */
+  .sync-card { display:flex; align-items:center; justify-content:space-between; gap:10px; margin-top:12px; }
+  .sync-info { font-size:13px; color:var(--text); line-height:1.5; }
+  .sync-info small { display:block; font-size:11px; color:var(--text-muted); }
+  .sync-btn { padding:10px 14px; background:var(--bg-card); color:var(--burgundy); border:1.5px solid var(--burgundy); border-radius:10px; font-size:13px; font-weight:700; font-family:inherit; cursor:pointer; white-space:nowrap; flex-shrink:0; }
+  .sync-btn:disabled { opacity:0.5; }
+
   /* Summary total */
   .total-card {
     background: var(--burgundy);
@@ -621,6 +628,11 @@
   </div>
 
   <button class="save-btn" onclick="saveData()">💾 保存する</button>
+
+  <div class="card sync-card">
+    <div class="sync-info">スプレッドシート<small id="sync-status">未送信</small></div>
+    <button class="sync-btn" id="sync-btn" onclick="sendAllToSheet()">📤 全期間を送る</button>
+  </div>
 </div>
 
 <!-- 一覧ページ -->
@@ -1264,6 +1276,67 @@ function exportCSV() {
   URL.revokeObjectURL(url);
 }
 
+// ── スプレッドシート連携 ───────────────────────────────
+// URLと合言葉は、同じサイトにある家計簿アプリの設定（kakeibo_sync）を使う
+function getSync() {
+  try { return JSON.parse(localStorage.getItem('kakeibo_sync') || 'null'); } catch (e) { return null; }
+}
+function renderSyncStatus() {
+  const el = document.getElementById('sync-status');
+  const t = localStorage.getItem('asset_sync_sent');
+  if (!t) { el.textContent = '未送信'; return; }
+  const d = new Date(t);
+  el.textContent = `送信済み ${d.getMonth()+1}/${d.getDate()} ${String(d.getHours()).padStart(2,'0')}:${String(d.getMinutes()).padStart(2,'0')}`;
+}
+function buildAssetRows() {
+  const rows = [];
+  Object.keys(state.records).sort().forEach(key => {
+    const rec = state.records[key] || {};
+    const [y, m] = key.split('-').map(Number);
+    const fy = m < 4 ? y - 1 : y;
+    const rate = rec._rate || '';
+    state.accounts.forEach((a, i) => {
+      const v = rec[a.id];
+      if (v == null) return;
+      rows.push({
+        ym: key, fy, account: a.name, order: i + 1,
+        foreign: a.foreign ? 'はい' : 'いいえ',
+        raw: v, rate: a.foreign ? rate : '',
+        jpy: Math.round(toJpy(v, a.foreign, rec._rate || 1))
+      });
+    });
+  });
+  return rows;
+}
+async function sendAllToSheet() {
+  const sync = getSync();
+  if (!sync || !sync.url || !sync.token) {
+    alert('家計簿アプリの設定（⚙）で、GASのURLと合言葉を先に入力してください');
+    return;
+  }
+  const rows = buildAssetRows();
+  const months = Object.keys(state.records).length;
+  if (!confirm(`${months}か月分（${rows.length}行）をシートに送ります。\nシートの資産データは全部入れ替わります。よろしいですか？`)) return;
+  const btn = document.getElementById('sync-btn');
+  btn.disabled = true; btn.textContent = '送信中…';
+  try {
+    const res = await fetch(sync.url, {
+      method: 'POST',
+      headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+      body: JSON.stringify({ token: sync.token, type: 'asset', rows })
+    });
+    const out = await res.json();
+    if (!out.ok) throw new Error(out.error || '不明なエラー');
+    localStorage.setItem('asset_sync_sent', new Date().toISOString());
+    renderSyncStatus();
+    toast(`${out.count}行を送信しました ✓`);
+  } catch (err) {
+    alert('送信できませんでした：' + err.message + '\nGASを資産対応の新しい版に貼り替えたか、電波を確認してください');
+  } finally {
+    btn.disabled = false; btn.textContent = '📤 全期間を送る';
+  }
+}
+
 // ── Toast ──────────────────────────────────────────────
 function toast(msg) {
   const el = document.getElementById('toast');
@@ -1275,6 +1348,7 @@ function toast(msg) {
 // ── Init ───────────────────────────────────────────────
 load();
 renderInput();
+renderSyncStatus();
 </script>
 </body>
 </html>
